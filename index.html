@@ -1,0 +1,266 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Love Heart ❤️</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#060208;
+  overflow:hidden;
+  width:100vw;
+  height:100vh;
+}
+canvas {
+  display:block;
+  width:100%;
+  height:100%;
+}
+</style>
+</head>
+<body>
+<canvas id="heart"></canvas>
+<script>
+const canvas = document.getElementById("heart");
+const ctx = canvas.getContext("2d");
+
+const BG = "#060208";
+const SC = 21;
+const phrases = [
+"I love you","Seni seviyorum","Te amo","Je t'aime",
+"Ich liebe dich","Ti amo","Eu te amo","Я тебя люблю",
+"사랑해","愛してる","我爱你","मैं तुमसे प्यार करता हूँ",
+"Σ'αγαπώ","Ik hou van jou","Jag älskar dig",
+"Kocham cię","ฉันรักเธอ","Anh yêu em",
+"Aku cinta kamu","Я тебе кохаю"
+];
+
+const sizes = [9,10,11,12];
+const flash = [255,199,199];
+let items = [];
+let start = 0;
+let W = 800, H = 800, scale = 1;
+
+function resize(){
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W*dpr;
+  canvas.height = H*dpr;
+  canvas.style.width = W+"px";
+  canvas.style.height = H+"px";
+  scale = Math.min(W/800,H/800);
+}
+window.addEventListener("resize",resize);
+resize();
+
+function heart(a){
+  return {
+    x:16*Math.pow(Math.sin(a),3)*SC,
+    y:(13*Math.cos(a)-5*Math.cos(2*a)
+      -2*Math.cos(3*a)-Math.cos(4*a))*SC+20
+  };
+}
+
+const poly = [];
+for(let i=0;i<1000;i++){
+  const p=heart(2*Math.PI*i/1000);
+  poly.push({x:400+p.x,y:400-p.y});
+}
+
+function intersections(y){
+  const xs=[];
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i];
+    const b=poly[(i+1)%poly.length];
+    if((a.y<=y && b.y>y)||(b.y<=y && a.y>y)){
+      xs.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));
+    }
+  }
+  xs.sort((a,b)=>a-b);
+  const spans=[];
+  for(let i=0;i<xs.length-1;i+=2){
+    spans.push([xs[i],xs[i+1]]);
+  }
+  return spans;
+}
+
+let seed=11;
+function random(){
+  seed=(seed*16807)%2147483647;
+  return (seed-1)/2147483646;
+}
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+}
+
+function createHeart(){
+  items=[];
+  let order=phrases.slice();
+  shuffle(order);
+  let phraseIndex=0;
+  const rowH=19;
+
+  for(let y=100;y<710;y+=rowH){
+    const top=intersections(y-8);
+    const bottom=intersections(y+8);
+
+    for(const [left,right] of top){
+      for(const [l2,r2] of bottom){
+        const lo=Math.max(left,l2)+5;
+        const hi=Math.min(right,r2)-5;
+        if(hi-lo<25)continue;
+
+        let x=lo+random()*4;
+        let line=[];
+
+        while(x<hi){
+          let found=null;
+          for(let tries=0;tries<15;tries++){
+            const phrase=order[phraseIndex%order.length];
+            phraseIndex++;
+            const size=sizes[Math.floor(random()*sizes.length)];
+            ctx.font=`bold ${size}px Arial`;
+            const width=ctx.measureText(phrase).width;
+            if(x+width<=hi){
+              found={text:phrase,size,width};
+              break;
+            }
+          }
+          if(!found)break;
+
+          line.push({
+            x:x+found.width/2,
+            y,
+            text:found.text,
+            size:found.size,
+            edge:false
+          });
+          x+=found.width+7;
+        }
+
+        if(line.length){
+          const used=line[line.length-1].x+
+            ctx.measureText(line[line.length-1].text).width/2;
+          const extra=Math.max(0,hi-used);
+          line.forEach((p,i)=>{
+            p.x+=line.length>1?extra*i/(line.length-1):extra/2;
+          });
+          line[0].edge=true;
+          line[line.length-1].edge=true;
+          items.push(...line);
+        }
+      }
+    }
+  }
+
+  shuffle(items);
+  items.sort((a,b)=>(b.edge?1:0)-(a.edge?1:0));
+}
+
+function colorFor(item){
+  const dx=(item.x-400)/336;
+  const dy=(item.y-390)/305;
+  const rad=Math.min(1,Math.sqrt(dx*dx+dy*dy));
+  const k=0.25+0.75*rad;
+  const variation=random()*0.35+(item.edge?0.3:0);
+  const red=Math.min(255,Math.round((148+(230-148)*k)+variation*25));
+  const green=Math.round(0+variation*15);
+  const blue=Math.round(23+variation*15);
+  return `rgb(${red},${green},${blue})`;
+}
+
+function prepare(){
+  createHeart();
+  items.forEach(p=>{
+    p.color=colorFor(p);
+    p.dx=(random()-0.5)*20;
+  });
+}
+prepare();
+
+const duration=10000;
+const animationDuration=700;
+
+function draw(now){
+  const dpr=window.devicePixelRatio||1;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=BG;
+  ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  ctx.translate((W-800*scale)/2,(H-800*scale)/2);
+  ctx.scale(scale,scale);
+
+  const elapsed=now-start;
+
+  items.forEach((p,i)=>{
+    const appear=i/(items.length-1)*duration;
+    const u=Math.max(0,Math.min(1,
+      (elapsed-appear)/animationDuration
+    ));
+    if(u<=0)return;
+
+    const ease=1-Math.pow(1-u,3);
+    const x=p.x+p.dx*(1-ease);
+    const y=p.y-34*(1-ease);
+    const flashAmount=0.75*Math.sin(
+      Math.PI*Math.max(0,Math.min(1,(u-0.55)/0.45))
+    );
+
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.font=`bold ${p.size}px Arial`;
+
+    // Gölge
+    ctx.fillStyle="rgba(100,0,20,0.25)";
+    ctx.fillText(p.text,x+2,y+3);
+
+    // Işıltı
+    ctx.shadowBlur=9*ease;
+    ctx.shadowColor=p.color;
+    ctx.fillStyle=p.color;
+    ctx.fillText(p.text,x,y);
+    ctx.shadowBlur=0;
+
+    // Parlama
+    if(flashAmount>0){
+      ctx.fillStyle=`rgba(255,199,199,${flashAmount})`;
+      ctx.fillText(p.text,x,y);
+    }
+  });
+
+  // Animasyon bittikten sonra parıltı
+  if(elapsed>duration+animationDuration){
+    const t=now/1000;
+    const p=items[Math.floor(
+      (Math.sin(t*2)+1)/2*items.length
+    )%items.length];
+
+    if(p){
+      ctx.font=`bold ${p.size}px Arial`;
+      ctx.textAlign="center";
+      ctx.textBaseline="middle";
+      ctx.shadowBlur=16;
+      ctx.shadowColor="#ffb6c1";
+      ctx.fillStyle="#ffc7c7";
+      ctx.fillText(p.text,p.x,p.y);
+      ctx.shadowBlur=0;
+    }
+  }
+
+  ctx.restore();
+  requestAnimationFrame(draw);
+}
+
+start=performance.now();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
